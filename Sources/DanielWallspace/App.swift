@@ -26,6 +26,12 @@ enum Main {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         Engine.shared.start()
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didMiniaturizeNotification, NSWindow.willCloseNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                DispatchQueue.main.async { Self.updateDockIcon() }   // after a closing window is really gone
+            }
+        }
+        Self.updateDockIcon()
         NSApp.activate(ignoringOtherApps: true)
         if ProcessInfo.processInfo.environment["DANIELWALLSPACE_SHOW_MENU"] != nil {   // for screenshots
             let w = NSWindow(contentViewController: NSHostingController(rootView: MenuPanel()))
@@ -36,6 +42,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     private var preview: NSWindow?
+
+    /// In the Dock and app switcher while the library or settings window is open, menu bar only otherwise.
+    private static func updateDockIcon() {
+        let open = NSApp.windows.contains {
+            $0.styleMask.contains(.titled) && !($0 is NSPanel) && ($0.isVisible || $0.isMiniaturized)
+        }
+        let policy: NSApplication.ActivationPolicy = open ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        if open { NSApp.activate(ignoringOtherApps: true) }
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
 }
 
