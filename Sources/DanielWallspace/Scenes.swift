@@ -1,0 +1,172 @@
+import MetalKit
+
+/// Original procedural wallpapers, drawn on the GPU.
+enum Scenes {
+    static let all: [(name: String, tone: Tone)] = [
+        ("Slow Drift", .any), ("Tidepool", .light), ("Embers", .dark),
+        ("Contour Lines", .light), ("Far Rain", .dark), ("Ridge at Dusk", .dark),
+    ]
+
+    static let shader = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct U { float2 res; float time; int scene; };
+    struct V { float4 pos [[position]]; };
+    vertex V vmain(uint i [[vertex_id]]) {
+        float2 p = float2((i << 1) & 2, i & 2);
+        V o; o.pos = float4(p * 2.0 - 1.0, 0, 1); return o;
+    }
+    static float hash(float2 p) {
+        p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y);
+    }
+    static float noise(float2 p) {
+        float2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + float2(1,0)), f.x),
+                   mix(hash(i + float2(0,1)), hash(i + float2(1,1)), f.x), f.y);
+    }
+    static float fbm(float2 p) {
+        float v = 0, a = 0.5;
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+        return v;
+    }
+    static float3 drift(float2 p, float t) {
+        float a = fbm(p * 1.3 + float2(t * 0.03, -t * 0.02));
+        float b = fbm(p * 1.1 + a * 1.8 - t * 0.025);
+        float3 c = mix(float3(0.09,0.13,0.28), float3(0.75,0.36,0.42), smoothstep(0.25,0.75,b));
+        return mix(c, float3(0.97,0.76,0.52), smoothstep(0.55,0.9,a + b * 0.3));
+    }
+    static float3 tidepool(float2 p, float t) {
+        float2 q = p * 4.0; float m = 0;
+        for (int i = 0; i < 3; i++) {
+            q += 0.5 * float2(sin(q.y * 1.3 + t * 0.35 + i), cos(q.x * 1.2 - t * 0.3 + i * 2));
+            m += pow(1.0 - abs(sin(q.x + q.y * 0.6)), 5.0);
+        }
+        float3 c = mix(float3(0.42,0.76,0.76), float3(0.12,0.48,0.60), smoothstep(-0.6,0.7,p.y));
+        return c + m * 0.16;
+    }
+    static float3 embers(float2 p, float t) {
+        float3 c = mix(float3(0.05,0.02,0.05), float3(0.28,0.08,0.05), smoothstep(-0.2,0.7,p.y + fbm(p*2.0+t*0.05)*0.3));
+        for (int l = 1; l < 5; l++) {
+            float s = 4.0 + l * 3.0;
+            float2 q = p * s + float2(sin(t * 0.2 + l) * 0.5, t * (0.25 + 0.08 * l));
+            float2 id = floor(q); float h = hash(id + l * 11.0);
+            float2 o = 0.3 + 0.4 * float2(h, fract(h * 37.0));
+            float d = length(fract(q) - o);
+            float on = step(0.72, h) * (0.55 + 0.45 * sin(t * (0.6 + h) + h * 40.0));
+            c += on * float3(1.0,0.45,0.15) * 0.0035 / (d * d + 0.004) * 0.5 * smoothstep(0.3, 0.05, d);
+        }
+        return c;
+    }
+    static float3 contour(float2 p, float t) {
+        float h = fbm(p * 1.6 + float2(t * 0.015, t * 0.01)) * 14.0;
+        float w = fwidth(h) * 1.2;
+        float line = 1.0 - smoothstep(0.0, w, abs(fract(h - 0.5) - 0.5));
+        float3 c = mix(float3(0.95,0.92,0.85), float3(0.86,0.89,0.80), h / 14.0);
+        return mix(c, float3(0.33,0.42,0.36), line * 0.65);
+    }
+    static float3 rain(float2 p, float t) {
+        float3 c = mix(float3(0.10,0.15,0.20), float3(0.22,0.29,0.34), fbm(p * 1.5 + t * 0.02));
+        for (int l = 0; l < 4; l++) {
+            float s = 22.0 + l * 14.0;
+            float2 q = float2(p.x * s + p.y * 1.5, p.y * 2.2 - t * (1.1 + l * 0.25));
+            float col = floor(q.x); q.y += hash(float2(col, l)) * 9.0;
+            float h = hash(float2(col, floor(q.y)));
+            float2 f = fract(q);
+            c += step(0.7, h) * smoothstep(0.12, 0.0, abs(f.x - 0.5)) * smoothstep(0.0,0.5,f.y) * smoothstep(0.55,0.5,f.y) * 0.13;
+        }
+        return c;
+    }
+    static float3 ridge(float2 p, float t) {
+        float3 c = mix(float3(0.16,0.15,0.34), float3(0.93,0.55,0.42), smoothstep(-0.5,0.25,p.y));
+        float2 sp = p * 45.0; float h = hash(floor(sp));
+        c += step(0.975,h) * smoothstep(0.12,0.0,length(fract(sp)-0.5)) * smoothstep(0.0,-0.4,p.y) * (0.6+0.4*sin(t+h*90.0));
+        for (int l = 0; l < 5; l++) {
+            float y = -0.02 + l * 0.11 - 0.24 * fbm(float2(p.x * (1.2 + l * 0.35) + l * 7.3 + t * 0.004 * (l + 1), l));
+            float3 r = mix(float3(0.58,0.36,0.46), float3(0.06,0.06,0.13), l / 4.0);
+            r += 0.10 * fbm(p * 2.5 + float2(t * 0.04, 0)) * (1.0 - l / 5.0);
+            c = mix(c, r, smoothstep(0.0, 0.004, p.y - y));
+        }
+        return c;
+    }
+    fragment float4 fmain(V in [[stage_in]], constant U &u [[buffer(0)]]) {
+        float2 p = (in.pos.xy - 0.5 * u.res) / u.res.y;
+        float3 c;
+        switch (u.scene) {
+            case 0: c = drift(p, u.time); break;
+            case 1: c = tidepool(p, u.time); break;
+            case 2: c = embers(p, u.time); break;
+            case 3: c = contour(p, u.time); break;
+            case 4: c = rain(p, u.time); break;
+            default: c = ridge(p, u.time); break;
+        }
+        c += (hash(in.pos.xy) - 0.5) / 255.0;
+        return float4(saturate(c), 1);
+    }
+    """
+}
+
+struct Uniforms { var res: SIMD2<Float>; var time: Float; var scene: Int32 }
+
+final class SceneRenderer: NSObject, MTKViewDelegate {
+    static let device = MTLCreateSystemDefaultDevice()
+    static let queue = device?.makeCommandQueue()
+    static let pipeline: MTLRenderPipelineState? = {
+        guard let device else { return nil }
+        do {
+            let lib = try device.makeLibrary(source: Scenes.shader, options: nil)
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = lib.makeFunction(name: "vmain")
+            d.fragmentFunction = lib.makeFunction(name: "fmain")
+            d.colorAttachments[0].pixelFormat = .bgra8Unorm
+            return try device.makeRenderPipelineState(descriptor: d)
+        } catch { NSLog("DanielWallspace shader error: \(error)"); return nil }
+    }()
+
+    let scene: Int
+    private var time: Float = 20
+    private var last: CFTimeInterval?
+    init(scene: Int) { self.scene = scene }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) {
+        let now = CACurrentMediaTime()
+        time += Float(min(now - (last ?? now), 0.1))   // no jump after a pause
+        last = now
+        guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
+              let buffer = Self.queue?.makeCommandBuffer() else { return }
+        Self.encode(buffer, pass, scene, view.drawableSize, time)
+        buffer.present(drawable)
+        buffer.commit()
+    }
+
+    private static func encode(_ b: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
+                               _ scene: Int, _ size: CGSize, _ time: Float) {
+        guard let pipeline, let e = b.makeRenderCommandEncoder(descriptor: pass) else { return }
+        var u = Uniforms(res: [Float(size.width), Float(size.height)], time: time, scene: Int32(scene))
+        e.setRenderPipelineState(pipeline)
+        e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.endEncoding()
+    }
+
+    static func snapshot(scene: Int, size: CGSize) -> CGImage? {
+        let w = Int(size.width), h = Int(size.height)
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        d.usage = .renderTarget
+        d.storageMode = .shared
+        guard let tex = device?.makeTexture(descriptor: d), let b = queue?.makeCommandBuffer() else { return nil }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = tex
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        encode(b, pass, scene, size, 20)
+        b.commit(); b.waitUntilCompleted()
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+              let data = ctx.data else { return nil }
+        tex.getBytes(data, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        return ctx.makeImage()
+    }
+}

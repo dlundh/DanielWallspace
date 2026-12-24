@@ -1,0 +1,156 @@
+import AppKit
+import AVFoundation
+import SwiftUI
+
+enum Source: Codable, Equatable {
+    case scene(Int)
+    case video(String)   // file name inside the library folder
+}
+
+enum Tone: String, Codable, CaseIterable { case any, light, dark }
+
+struct Item: Codable, Identifiable, Equatable {
+    var id: String
+    var name: String
+    var source: Source
+    var tone: Tone = .any
+    var inRotation = true
+}
+
+struct SavedState: Codable {
+    var items: [Item] = []
+    var assignments: [String: String] = [:]   // display UUID -> item id
+    var enabled = true
+    var rotate = false
+    var rotateMinutes = 30
+    var shuffle = true
+    var pauseOnBattery = true
+    var pauseInLowPower = true
+    var fit = false
+    var matchStill = false
+    var originalDesktops: [String: String] = [:]
+}
+
+@MainActor
+final class Store: ObservableObject {
+    static let shared = Store()
+
+    @Published var state: SavedState { didSet { save(); onChange?() } }
+    @Published var thumbnails: [String: NSImage] = [:]
+    @Published var message: String?
+    var onChange: (() -> Void)?
+
+    let folder: URL
+    var library: URL { folder.appendingPathComponent("Library") }
+    private var stateFile: URL { folder.appendingPathComponent("state.json") }
+
+    private init() {
+        folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DanielWallspace")
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent("Library"),
+                                                 withIntermediateDirectories: true)
+        let data = try? Data(contentsOf: folder.appendingPathComponent("state.json"))
+        var loaded = data.flatMap { try? JSONDecoder().decode(SavedState.self, from: $0) } ?? SavedState()
+        for (i, scene) in Scenes.all.enumerated() where !loaded.items.contains(where: { $0.id == "scene-\(i)" }) {
+            loaded.items.append(Item(id: "scene-\(i)", name: scene.name, source: .scene(i), tone: scene.tone))
+        }
+        state = loaded
+        for item in state.items { loadThumbnail(item) }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(state) { try? data.write(to: stateFile, options: .atomic) }
+    }
+
+    func url(_ file: String) -> URL { library.appendingPathComponent(file) }
+
+    func item(for display: String) -> Item? {
+        let id = state.assignments[display]
+        return state.items.first { $0.id == id } ?? state.items.first
+    }
+
+    func assign(_ item: Item, to display: String?) {
+        var next = state
+        for d in display.map({ [$0] }) ?? NSScreen.screens.map(\.uuid) { next.assignments[d] = item.id }
+        next.enabled = true
+        state = next
+    }
+
+    func importVideos(_ urls: [URL]) async {
+        var failed: [String] = []
+        for url in urls {
+            let playable = (try? await AVURLAsset(url: url).load(.isPlayable)) ?? false
+            let hasVideo = ((try? await AVURLAsset(url: url).loadTracks(withMediaType: .video)) ?? []).isEmpty == false
+            guard playable, hasVideo else { failed.append(url.lastPathComponent); continue }
+            let id = UUID().uuidString
+            let file = id + "." + url.pathExtension
+            let target = self.url(file)
+            do {
+                try await Task.detached { try FileManager.default.copyItem(at: url, to: target) }.value
+                let item = Item(id: id, name: url.deletingPathExtension().lastPathComponent, source: .video(file))
+                state.items.append(item)
+                loadThumbnail(item)
+            } catch { failed.append(url.lastPathComponent) }
+        }
+        if !failed.isEmpty { message = "Couldn't import: " + failed.joined(separator: ", ") }
+    }
+
+    func remove(_ item: Item) {
+        guard case .video(let file) = item.source else { return }
+        var next = state
+        next.items.removeAll { $0.id == item.id }
+        next.assignments = next.assignments.filter { $0.value != item.id }
+        state = next
+        thumbnails[item.id] = nil
+        try? FileManager.default.trashItem(at: url(file), resultingItemURL: nil)
+    }
+
+    /// Next wallpaper for a display, honouring light/dark tags.
+    func advance(_ display: String? = nil) {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let pool = state.items.filter { $0.inRotation && ($0.tone == .any || $0.tone == (dark ? .dark : .light)) }
+        guard !pool.isEmpty else { return }
+        var next = state
+        for d in display.map({ [$0] }) ?? NSScreen.screens.map(\.uuid) {
+            let current = item(for: d)?.id
+            if state.shuffle {
+                if let pick = pool.filter({ $0.id != current }).randomElement() ?? pool.first {
+                    next.assignments[d] = pick.id
+                }
+            } else {
+                let i = pool.firstIndex { $0.id == current }.map { ($0 + 1) % pool.count } ?? 0
+                next.assignments[d] = pool[i].id
+            }
+        }
+        state = next
+    }
+
+    func loadThumbnail(_ item: Item) {
+        Task {
+            if let cg = await still(item, size: CGSize(width: 480, height: 300)) {
+                thumbnails[item.id] = NSImage(cgImage: cg, size: .zero)
+            }
+        }
+    }
+
+    func still(_ item: Item, size: CGSize) async -> CGImage? {
+        switch item.source {
+        case .scene(let i): return SceneRenderer.snapshot(scene: i, size: size)
+        case .video(let file):
+            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url(file)))
+            gen.appliesPreferredTrackTransform = true
+            gen.maximumSize = size
+            return try? await gen.image(at: CMTime(seconds: 0.5, preferredTimescale: 600)).image
+        }
+    }
+}
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+    var uuid: String {
+        guard let u = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else { return "\(displayID)" }
+        return CFUUIDCreateString(nil, u) as String
+    }
+}

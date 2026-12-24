@@ -1,0 +1,210 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+@main
+enum Main {
+    static func main() {
+        // Developer check: DanielWallspace --render-scenes <folder>
+        let a = CommandLine.arguments
+        if a.count == 3, a[1] == "--render-scenes" {
+            for (i, s) in Scenes.all.enumerated() {
+                guard let cg = SceneRenderer.snapshot(scene: i, size: CGSize(width: 960, height: 600)),
+                      let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {
+                    print("FAILED \(s.name)"); exit(1)
+                }
+                try? png.write(to: URL(fileURLWithPath: a[2]).appendingPathComponent("scene-\(i).png"))
+                print("ok \(s.name)")
+            }
+            return
+        }
+        WallspaceApp.main()
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ n: Notification) {
+        Engine.shared.start()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
+}
+
+struct WallspaceApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    var body: some Scene {
+        Window("DanielWallspace", id: "library") { LibraryView() }
+            .defaultSize(width: 860, height: 640)
+        MenuBarExtra("DanielWallspace", systemImage: "square.stack.3d.down.right") { MenuContent() }
+        Settings { SettingsView() }
+    }
+}
+
+struct MenuContent: View {
+    @ObservedObject var store = Store.shared
+    @ObservedObject var engine = Engine.shared
+    @Environment(\.openWindow) var openWindow
+    var body: some View {
+        Text(engine.status)
+        Toggle("Show live wallpaper", isOn: $store.state.enabled)
+        Button("Next wallpaper") { store.advance() }
+        Divider()
+        Button("Open library") { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
+        SettingsLink { Text("Settings…") }
+        Divider()
+        Button("Quit DanielWallspace") { NSApp.terminate(nil) }
+    }
+}
+
+struct LibraryView: View {
+    @ObservedObject var store = Store.shared
+    @ObservedObject var engine = Engine.shared
+    @State private var target: String?          // nil = all displays
+    @State private var screens = NSScreen.screens
+    @State private var importing = false
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 16) {
+                ForEach(screens, id: \.uuid) { display($0) }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 8) {
+                    Text(engine.status).foregroundStyle(.secondary)
+                    if target != nil { Button("Select all displays") { target = nil } }
+                    Toggle("Live", isOn: $store.state.enabled).toggleStyle(.switch)
+                }
+            }
+            .padding(20)
+            .background(.quaternary.opacity(0.5))
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 18)], spacing: 20) {
+                    ForEach(store.state.items) { tile($0) }
+                }
+                .padding(20)
+            }
+        }
+        .frame(minWidth: 620, minHeight: 460)
+        .toolbar {
+            if busy { ProgressView().controlSize(.small) }
+            Button("Next wallpaper", systemImage: "forward.end") { store.advance(target) }
+            Button("Add videos", systemImage: "plus") { importing = true }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.movie], allowsMultipleSelection: true) {
+            if case .success(let urls) = $0 { add(urls) }
+        }
+        .dropDestination(for: URL.self) { urls, _ in add(urls); return true }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = NSScreen.screens
+            if let t = target, !screens.contains(where: { $0.uuid == t }) { target = nil }
+        }
+        .alert("DanielWallspace", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
+            Button("OK") {}
+        } message: { Text(store.message ?? "") }
+    }
+
+    private func add(_ urls: [URL]) {
+        busy = true
+        Task { await store.importVideos(urls); busy = false }
+    }
+
+    private func display(_ screen: NSScreen) -> some View {
+        let item = store.item(for: screen.uuid)
+        let selected = target == nil || target == screen.uuid
+        return Button { target = screen.uuid } label: {
+            VStack(spacing: 6) {
+                thumb(item).frame(width: 88 * screen.frame.width / screen.frame.height, height: 88)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .overlay(RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(selected ? Color.accentColor : .secondary.opacity(0.4), lineWidth: selected ? 3 : 1))
+                Text(screen.localizedName).font(.caption).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Display \(screen.localizedName), showing \(item?.name ?? "nothing")")
+    }
+
+    @ViewBuilder private func thumb(_ item: Item?) -> some View {
+        if let item, let img = store.thumbnails[item.id] {
+            Color.clear.overlay(Image(nsImage: img).resizable().scaledToFill()).clipped()
+        } else { Rectangle().fill(.quaternary) }
+    }
+
+    private func tile(_ item: Item) -> some View {
+        let active = screens.contains { (target == nil || target == $0.uuid) && store.item(for: $0.uuid)?.id == item.id }
+        return VStack(alignment: .leading, spacing: 6) {
+            Button { store.assign(item, to: target) } label: {
+                thumb(item).aspectRatio(1.6, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(active ? Color.accentColor : .clear, lineWidth: 3))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Use \(item.name)")
+            HStack {
+                Text(item.name).lineLimit(1)
+                Spacer()
+                if item.tone != .any {
+                    Image(systemName: item.tone == .light ? "sun.max" : "moon").foregroundStyle(.secondary)
+                }
+                if !item.inRotation { Image(systemName: "pin.slash").foregroundStyle(.secondary) }
+            }
+        }
+        .contextMenu {
+            Toggle("Include in auto-change", isOn: field(item, \.inRotation))
+            Picker("Use in", selection: field(item, \.tone)) {
+                Text("Light and dark mode").tag(Tone.any)
+                Text("Light mode only").tag(Tone.light)
+                Text("Dark mode only").tag(Tone.dark)
+            }
+            if case .video = item.source {
+                Divider()
+                Button("Move to Trash", role: .destructive) { store.remove(item) }
+            }
+        }
+    }
+
+    private func field<T>(_ item: Item, _ key: WritableKeyPath<Item, T>) -> Binding<T> {
+        Binding(get: { (store.state.items.first { $0.id == item.id } ?? item)[keyPath: key] },
+                set: { v in
+                    if let i = store.state.items.firstIndex(where: { $0.id == item.id }) { store.state.items[i][keyPath: key] = v }
+                })
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var store = Store.shared
+    @State private var login = SMAppService.mainApp.status == .enabled
+    var body: some View {
+        Form {
+            Section("Auto-change") {
+                Toggle("Change wallpaper automatically", isOn: $store.state.rotate)
+                Picker("Every", selection: $store.state.rotateMinutes) {
+                    ForEach([5, 15, 30, 60, 180, 1440], id: \.self) { m in
+                        Text(m < 60 ? "\(m) minutes" : m == 60 ? "1 hour" : m == 1440 ? "1 day" : "\(m / 60) hours").tag(m)
+                    }
+                }.disabled(!store.state.rotate)
+                Toggle("Shuffle", isOn: $store.state.shuffle)
+            }
+            Section("Playback") {
+                Toggle("Pause on battery", isOn: $store.state.pauseOnBattery)
+                Toggle("Pause in Low Power Mode", isOn: $store.state.pauseInLowPower)
+                Toggle("Fit whole video on screen", isOn: $store.state.fit)
+            }
+            Section {
+                Toggle("Match desktop picture and lock screen", isOn: $store.state.matchStill)
+                    .onChange(of: store.state.matchStill) { _, on in if !on { Engine.shared.restoreStills() } }
+            } footer: {
+                Text("Sets a still frame as your desktop picture. Turning this off restores your previous picture.")
+            }
+            Section {
+                Toggle("Open at login", isOn: $login).onChange(of: login) { _, on in
+                    do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+                    catch { store.message = error.localizedDescription; login = SMAppService.mainApp.status == .enabled }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 440, height: 500)
+    }
+}
