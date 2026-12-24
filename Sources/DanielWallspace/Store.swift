@@ -43,8 +43,10 @@ final class Store: ObservableObject {
     private var stateFile: URL { folder.appendingPathComponent("state.json") }
 
     private init() {
-        folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DanielWallspace")
+        // DANIELWALLSPACE_HOME points the app at another library, for screenshots and testing.
+        folder = ProcessInfo.processInfo.environment["DANIELWALLSPACE_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("DanielWallspace")
         try? FileManager.default.createDirectory(at: folder.appendingPathComponent("Library"),
                                                  withIntermediateDirectories: true)
         let data = try? Data(contentsOf: folder.appendingPathComponent("state.json"))

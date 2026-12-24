@@ -2,6 +2,8 @@
 
 Live wallpapers for macOS 14 and later. No ads, accounts, purchases, tracking or network access.
 
+![The DanielWallspace library window with six animated scenes](docs/screenshot.png)
+
 - Six original animated scenes drawn with Metal
 - Your own videos as wallpapers (add or drag in; muted and looped)
 - A different wallpaper on each display
@@ -21,3 +23,4 @@ Apple can change or block it in any update, and it is not suitable for the App S
 private entitlement that this app does not have; macOS 27.2 loads the extension without it.
 If the extension fails to build, `build.sh` leaves it out and the rest of the app works as before.
 Only import videos you have the right to use. This is an independent project with its own code and artwork.
+It is not affiliated with or endorsed by Wallspace or Apple.
