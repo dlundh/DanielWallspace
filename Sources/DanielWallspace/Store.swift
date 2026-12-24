@@ -13,6 +13,7 @@ struct Item: Codable, Identifiable, Equatable {
     var source: Source
     var tone: Tone = .any
     var inRotation = true
+    var details: String?   // optional, so libraries saved by older versions still load
 }
 
 struct SavedState: Codable {
@@ -93,6 +94,17 @@ final class Store: ObservableObject {
             } catch { failed.append(url.lastPathComponent) }
         }
         if !failed.isEmpty { message = "Couldn't import: " + failed.joined(separator: ", ") }
+    }
+
+    func setDetails(_ id: String, name: String, details: String) {
+        guard let i = state.items.firstIndex(where: { $0.id == id }) else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let details = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var item = state.items[i]
+        item.name = name
+        item.details = details.isEmpty ? nil : details
+        state.items[i] = item
     }
 
     func remove(_ item: Item) {

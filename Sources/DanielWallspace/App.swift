@@ -64,6 +64,7 @@ struct LibraryView: View {
     @State private var screens = NSScreen.screens
     @State private var importing = false
     @State private var busy = false
+    @State private var editing: Item?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -79,7 +80,7 @@ struct LibraryView: View {
             .padding(20)
             .background(.quaternary.opacity(0.5))
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 18)], spacing: 20) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 18, alignment: .top)], spacing: 20) {
                     ForEach(store.state.items) { tile($0) }
                 }
                 .padding(20)
@@ -99,6 +100,7 @@ struct LibraryView: View {
             screens = NSScreen.screens
             if let t = target, !screens.contains(where: { $0.uuid == t }) { target = nil }
         }
+        .sheet(item: $editing) { EditDetailsView(item: $0) }
         .alert("DanielWallspace", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button("OK") {}
         } message: { Text(store.message ?? "") }
@@ -148,9 +150,18 @@ struct LibraryView: View {
                     Image(systemName: item.tone == .light ? "sun.max" : "moon").foregroundStyle(.secondary)
                 }
                 if !item.inRotation { Image(systemName: "pin.slash").foregroundStyle(.secondary) }
+                Button { editing = item } label: { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless)
+                    .help("Edit title and description")
+                    .accessibilityLabel("Edit title and description of \(item.name)")
+            }
+            if let details = item.details {
+                Text(details).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(details)
             }
         }
         .contextMenu {
+            Button("Edit title and description…") { editing = item }
+            Divider()
             Toggle("Include in auto-change", isOn: field(item, \.inRotation))
             Picker("Use in", selection: field(item, \.tone)) {
                 Text("Light and dark mode").tag(Tone.any)
@@ -169,6 +180,47 @@ struct LibraryView: View {
                 set: { v in
                     if let i = store.state.items.firstIndex(where: { $0.id == item.id }) { store.state.items[i][keyPath: key] = v }
                 })
+    }
+}
+
+struct EditDetailsView: View {
+    let item: Item
+    @State private var name: String
+    @State private var details: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(item: Item) {
+        self.item = item
+        _name = State(initialValue: item.name)
+        _details = State(initialValue: item.details ?? "")
+    }
+
+    private var builtInName: String? {
+        if case .scene(let i) = item.source, Scenes.all.indices.contains(i) { return Scenes.all[i].name }
+        return nil
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                TextField("Title", text: $name)
+                TextField("Description", text: $details, prompt: Text("Optional"), axis: .vertical).lineLimit(3...6)
+            }
+            .formStyle(.grouped)
+            HStack {
+                if let builtInName, name != builtInName { Button("Use original title") { name = builtInName } }
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    Store.shared.setDetails(item.id, name: name, details: details)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 440)
     }
 }
 

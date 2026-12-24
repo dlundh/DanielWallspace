@@ -6,6 +6,7 @@ Live wallpapers for macOS 14 and later. No ads, accounts, purchases, tracking or
 
 - Six original animated scenes drawn with Metal
 - Your own videos as wallpapers (add or drag in; muted and looped)
+- Your own title and description for any wallpaper
 - A different wallpaper on each display
 - Auto-change with shuffle and light/dark mode tags
 - Pauses when covered, asleep, on battery or in Low Power Mode
