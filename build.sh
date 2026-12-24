@@ -1,15 +1,16 @@
 #!/bin/bash
-# ./build.sh            build into ./build
+# ./build.sh            build into .build/app (hidden, so Spotlight does not list a second copy)
 # ./build.sh --install  build, copy to /Applications, and launch
 set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/DanielWallspace"
-APP="build/DanielWallspace.app"
+APP=".build/app/DanielWallspace.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/"
 cp Resources/Info.plist "$APP/Contents/"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development|Developer ID Application/ {print $2; exit}')"
 # The lock screen extension needs macOS 26 or later; without it the app still works.
 APPEX="$APP/Contents/Extensions/DanielWallspaceExtension.appex"
@@ -25,6 +26,6 @@ if [ "${1:-}" = "--install" ]; then
   pkill -x DanielWallspace 2>/dev/null || true
   pkill -x DanielWallspaceExtension 2>/dev/null || true   # otherwise macOS keeps running the old copy
   rm -rf /Applications/DanielWallspace.app
-  cp -R "$APP" /Applications/
+  mv "$APP" /Applications/
   open /Applications/DanielWallspace.app
 fi
