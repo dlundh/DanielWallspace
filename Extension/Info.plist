@@ -8,8 +8,8 @@
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleName</key><string>DanielWallspaceExtension</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
 <key>EXAppExtensionAttributes</key><dict>
 <key>EXExtensionPointIdentifier</key><string>com.apple.wallpaper</string>
