@@ -27,7 +27,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         Engine.shared.start()
         NSApp.activate(ignoringOtherApps: true)
+        if ProcessInfo.processInfo.environment["DANIELWALLSPACE_SHOW_MENU"] != nil {   // for screenshots
+            let w = NSWindow(contentViewController: NSHostingController(rootView: MenuPanel()))
+            w.styleMask = [.borderless]
+            w.isReleasedWhenClosed = false
+            w.makeKeyAndOrderFront(nil)
+            preview = w
+        }
     }
+    private var preview: NSWindow?
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
 }
 
@@ -36,24 +44,9 @@ struct WallspaceApp: App {
     var body: some Scene {
         Window("DanielWallspace", id: "library") { LibraryView() }
             .defaultSize(width: 860, height: 640)
-        MenuBarExtra("DanielWallspace", systemImage: "square.stack.3d.down.right") { MenuContent() }
+        MenuBarExtra("DanielWallspace", systemImage: "square.stack.3d.down.right") { MenuPanel() }
+            .menuBarExtraStyle(.window)
         Settings { SettingsView() }
-    }
-}
-
-struct MenuContent: View {
-    @ObservedObject var store = Store.shared
-    @ObservedObject var engine = Engine.shared
-    @Environment(\.openWindow) var openWindow
-    var body: some View {
-        Text(engine.status)
-        Toggle("Show live wallpaper", isOn: $store.state.enabled)
-        Button("Next wallpaper") { store.advance() }
-        Divider()
-        Button("Open library") { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
-        SettingsLink { Text("Settings…") }
-        Divider()
-        Button("Quit DanielWallspace") { NSApp.terminate(nil) }
     }
 }
 

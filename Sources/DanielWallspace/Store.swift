@@ -28,6 +28,11 @@ struct SavedState: Codable {
     var fit = false
     var matchStill = false
     var originalDesktops: [String: String] = [:]
+    // Added later: optional, so libraries saved by older versions still load.
+    var paused: Bool?
+    var speed: Double?
+    var energySaver: Bool?
+    var recents: [String]?
 }
 
 @MainActor
@@ -38,6 +43,7 @@ final class Store: ObservableObject {
     @Published var thumbnails: [String: NSImage] = [:]
     @Published var message: String?
     var onChange: (() -> Void)?
+    @Published private(set) var history: [[String: String]] = []
 
     let folder: URL
     var library: URL { folder.appendingPathComponent("Library") }
@@ -74,7 +80,7 @@ final class Store: ObservableObject {
         var next = state
         for d in display.map({ [$0] }) ?? NSScreen.screens.map(\.uuid) { next.assignments[d] = item.id }
         next.enabled = true
-        state = next
+        show(next)
     }
 
     func importVideos(_ urls: [URL]) async {
@@ -117,6 +123,31 @@ final class Store: ObservableObject {
         try? FileManager.default.trashItem(at: url(file), resultingItemURL: nil)
     }
 
+    /// Applies new assignments, remembering the old ones for "previous" and the recents strip.
+    private func show(_ next: SavedState) {
+        var next = next
+        let changed = NSScreen.screens.map(\.uuid).filter { next.assignments[$0] != state.assignments[$0] }
+        if !changed.isEmpty {
+            history = Array((history + [state.assignments]).suffix(50))
+            let shown = changed.compactMap { item(for: $0)?.id } + (next.recents ?? [])
+            var seen = Set<String>()
+            next.recents = Array(shown.filter { seen.insert($0).inserted }.prefix(8))
+        }
+        state = next
+    }
+
+    func previous() {
+        guard let last = history.popLast() else { return }
+        state.assignments = last
+    }
+
+    var recentItems: [Item] { (state.recents ?? []).compactMap { id in state.items.first { $0.id == id } } }
+
+    var libraryBytes: Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: library, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+
     /// Next wallpaper for a display, honouring light/dark tags.
     func advance(_ display: String? = nil) {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -134,7 +165,7 @@ final class Store: ObservableObject {
                 next.assignments[d] = pool[i].id
             }
         }
-        state = next
+        show(next)
     }
 
     func loadThumbnail(_ item: Item) {

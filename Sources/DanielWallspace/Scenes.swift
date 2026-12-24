@@ -126,6 +126,7 @@ final class SceneRenderer: NSObject, MTKViewDelegate {
     }()
 
     let scene: Int
+    var speed: Float = 1
     private var time: Float = 20
     private var last: CFTimeInterval?
     init(scene: Int) { self.scene = scene }
@@ -134,7 +135,7 @@ final class SceneRenderer: NSObject, MTKViewDelegate {
 
     func draw(in view: MTKView) {
         let now = CACurrentMediaTime()
-        time += Float(min(now - (last ?? now), 0.1))   // no jump after a pause
+        time += Float(min(now - (last ?? now), 0.25)) * speed   // no jump after a pause
         last = now
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let buffer = Self.queue?.makeCommandBuffer() else { return }

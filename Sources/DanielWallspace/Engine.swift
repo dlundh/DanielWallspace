@@ -3,7 +3,10 @@ import AVFoundation
 import IOKit.ps
 import MetalKit
 
-protocol Playable: NSView { func setPlaying(_ on: Bool) }
+protocol Playable: NSView {
+    func setPlaying(_ on: Bool)
+    func tune(speed: Double, energySaver: Bool)
+}
 
 final class VideoView: NSView, Playable {
     private let player = AVQueuePlayer()
@@ -28,7 +31,10 @@ final class VideoView: NSView, Playable {
         playerLayer.frame = bounds
         CATransaction.commit()
     }
-    func setPlaying(_ on: Bool) { on ? player.play() : player.pause() }
+    func setPlaying(_ on: Bool) {
+        if !on { player.pause() } else if player.rate != player.defaultRate { player.play() }
+    }
+    func tune(speed: Double, energySaver: Bool) { player.defaultRate = Float(speed) }
 }
 
 final class SceneView: MTKView, Playable {
@@ -47,7 +53,12 @@ final class SceneView: MTKView, Playable {
         // One pixel per point is plenty for soft scenes and costs a quarter of Retina.
         drawableSize = CGSize(width: max(bounds.width, 1), height: max(bounds.height, 1))
     }
-    func setPlaying(_ on: Bool) { isPaused = !on }
+    func setPlaying(_ on: Bool) { if isPaused == on { isPaused = !on } }
+    func tune(speed: Double, energySaver: Bool) {
+        renderer.speed = Float(speed)
+        let fps = Scenes.all[renderer.scene].fps / (energySaver ? 2 : 1)
+        if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
+    }
 }
 
 @MainActor
@@ -130,10 +141,12 @@ final class Engine: ObservableObject {
 
         var reason: String?
         if !s.enabled { reason = "Off" }
+        else if s.paused == true { reason = "Paused" }
         else if asleep { reason = "Paused: display asleep" }
         else if s.pauseInLowPower && ProcessInfo.processInfo.isLowPowerModeEnabled { reason = "Paused: Low Power Mode" }
         else if s.pauseOnBattery && onBattery { reason = "Paused: on battery" }
         for desk in desks.values {
+            desk.view?.tune(speed: s.speed ?? 1, energySaver: s.energySaver ?? false)
             desk.view?.setPlaying(reason == nil && desk.window.occlusionState.contains(.visible))
         }
         let next = reason ?? "Playing"
