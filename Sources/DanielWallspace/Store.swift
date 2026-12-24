@@ -7,8 +7,6 @@ enum Source: Codable, Equatable {
     case video(String)   // file name inside the library folder
 }
 
-enum Tone: String, Codable, CaseIterable { case any, light, dark }
-
 struct Item: Codable, Identifiable, Equatable {
     var id: String
     var name: String

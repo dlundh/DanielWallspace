@@ -197,6 +197,15 @@ struct SettingsView: View {
             } footer: {
                 Text("Sets a still frame as your desktop picture. Turning this off restores your previous picture.")
             }
+            if #available(macOS 26, *) {
+                Section {
+                    Button("Choose a live lock screen…") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension")!)
+                    }
+                } footer: {
+                    Text("Pick a scene under DanielWallspace in System Settings. Your own videos aren't available there yet.")
+                }
+            }
             Section {
                 Toggle("Open at login", isOn: $login).onChange(of: login) { _, on in
                     do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }

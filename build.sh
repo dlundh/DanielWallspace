@@ -11,10 +11,19 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/"
 cp Resources/Info.plist "$APP/Contents/"
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development|Developer ID Application/ {print $2; exit}')"
+# The lock screen extension needs macOS 26 or later; without it the app still works.
+APPEX="$APP/Contents/Extensions/DanielWallspaceExtension.appex"
+if ./build-extension.sh "$APPEX" "$APP/Contents/MacOS/DanielWallspace"; then
+  codesign --force --options runtime --entitlements Extension/Extension.entitlements --sign "${IDENTITY:--}" "$APPEX"
+else
+  rm -rf "$APP/Contents/Extensions"
+  echo "warning: built without the lock screen extension"
+fi
 codesign --force --options runtime --sign "${IDENTITY:--}" "$APP"
 echo "Built $APP"
 if [ "${1:-}" = "--install" ]; then
   pkill -x DanielWallspace 2>/dev/null || true
+  pkill -x DanielWallspaceExtension 2>/dev/null || true   # otherwise macOS keeps running the old copy
   rm -rf /Applications/DanielWallspace.app
   cp -R "$APP" /Applications/
   open /Applications/DanielWallspace.app

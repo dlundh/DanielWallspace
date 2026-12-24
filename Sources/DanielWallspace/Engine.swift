@@ -37,7 +37,7 @@ final class SceneView: MTKView, Playable {
         renderer = SceneRenderer(scene: scene)
         super.init(frame: .zero, device: SceneRenderer.device)
         colorPixelFormat = .bgra8Unorm
-        preferredFramesPerSecond = 30
+        preferredFramesPerSecond = Scenes.all[scene].fps
         autoResizeDrawable = false
         delegate = renderer
     }

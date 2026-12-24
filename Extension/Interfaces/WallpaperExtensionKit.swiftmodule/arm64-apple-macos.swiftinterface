@@ -1,0 +1,57 @@
+// swift-interface-format-version: 1.0
+// swift-compiler-version: Apple Swift version 6.4.4
+// swift-module-flags: -target arm64-apple-macos26.0 -enable-library-evolution -swift-version 5 -module-name WallpaperExtensionKit
+// Hand-written, minimal declarations of the parts of the system framework this app calls.
+import CoreGraphics
+import ExtensionFoundation
+import Foundation
+import Metal
+import QuartzCore
+import Swift
+import WallpaperTypes
+import _Concurrency
+public struct WallpaperDescriptor {
+  public var configuration: Foundation.Data { get }
+}
+public struct WallpaperCreationRequest {
+  public var descriptor: WallpaperExtensionKit.WallpaperDescriptor { get }
+  public var isPreview: Swift.Bool { get }
+}
+public struct WallpaperUpdateRequest {}
+public struct WallpaperSnapshot {}
+public protocol Wallpaper {
+  var layer: QuartzCore.CALayer { get }
+  func update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async
+  func snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+  func invalidate()
+}
+public protocol WallpaperHostProxy {
+  func invalidateSnapshots() async throws
+}
+public protocol WallpaperExtension : ExtensionFoundation.AppExtension {
+  func makeWallpaper(request: WallpaperExtensionKit.WallpaperCreationRequest, host: any WallpaperExtensionKit.WallpaperHostProxy) async throws -> any WallpaperExtensionKit.Wallpaper
+}
+extension WallpaperExtensionKit.WallpaperExtension {
+  public var configuration: some ExtensionFoundation.AppExtensionConfiguration { get }
+}
+public protocol WallpaperExtensionSettingsProvider {
+  func settingsViewModel(for contentType: WallpaperTypes.WallpaperSettingsViewModel.ContentType) async throws -> WallpaperTypes.WallpaperSettingsViewModel
+}
+public class MetalWallpaper : WallpaperExtensionKit.Wallpaper {
+  public struct WallpaperUpdateState {
+    public var movementSpeed: Swift.Double { get set }
+    public var realDeltaTime: Swift.Double { get set }
+  }
+  public protocol Renderer {
+    init(device: any Metal.MTLDevice, descriptor: WallpaperExtensionKit.WallpaperDescriptor) throws
+    func setSize(pixelWidth: Swift.Int, pixelHeight: Swift.Int, pointScale: CoreGraphics.CGFloat) throws
+    func update(_ state: WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState)
+    func draw(in texture: any Metal.MTLTexture, applyCommit: (any Metal.MTLCommandBuffer) -> Swift.Void) throws
+  }
+  public init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: any WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: QuartzCore.CAFrameRateRange?) async throws
+  public var layer: QuartzCore.CALayer { get }
+  public func update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async
+  public func snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+  public func invalidate()
+  deinit
+}

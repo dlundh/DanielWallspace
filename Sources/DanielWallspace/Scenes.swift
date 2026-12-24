@@ -1,10 +1,13 @@
 import MetalKit
 
+enum Tone: String, Codable, CaseIterable { case any, light, dark }
+
 /// Original procedural wallpapers, drawn on the GPU.
 enum Scenes {
-    static let all: [(name: String, tone: Tone)] = [
-        ("Slow Drift", .any), ("Tidepool", .light), ("Embers", .dark),
-        ("Contour Lines", .light), ("Far Rain", .dark), ("Ridge at Dusk", .dark),
+    /// `fps` follows how fast each scene moves; every frame costs a fixed amount of CPU.
+    static let all: [(name: String, tone: Tone, fps: Int)] = [
+        ("Slow Drift", .any, 12), ("Tidepool", .light, 20), ("Embers", .dark, 20),
+        ("Contour Lines", .light, 12), ("Far Rain", .dark, 24), ("Ridge at Dusk", .dark, 10),
     ]
 
     static let shader = """

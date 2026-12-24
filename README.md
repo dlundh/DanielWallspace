@@ -11,5 +11,13 @@ Live wallpapers for macOS 14 and later. No ads, accounts, purchases, tracking or
 
 Build and install: `./build.sh --install`
 
-The lock screen shows a still frame. macOS has no public API for third-party live lock screens.
+## Live lock screen (macOS 26 and later, experimental)
+
+The app includes a wallpaper extension, so macOS can draw the six scenes itself: System Settings > Wallpaper > DanielWallspace.
+Imported videos are not offered there yet.
+
+This uses Apple's private WallpaperExtensionKit through the hand-written declarations in `Extension/Interfaces`.
+Apple can change or block it in any update, and it is not suitable for the App Store. The extension point also declares a
+private entitlement that this app does not have; macOS 27.2 loads the extension without it.
+If the extension fails to build, `build.sh` leaves it out and the rest of the app works as before.
 Only import videos you have the right to use. This is an independent project with its own code and artwork.
