@@ -78,6 +78,7 @@ struct LibraryView: View {
     @State private var busy = false
     @State private var editing: Item?
     @State private var query = ""
+    @State private var removing: Item?
     @State private var shown: String?          // playlist id, nil = everything
 
     var body: some View {
@@ -101,7 +102,8 @@ struct LibraryView: View {
                 }
                 .padding(20)
                 if visible.isEmpty {
-                    Text(query.isEmpty ? "This playlist is empty. Show all wallpapers, then right-click one to add it." : "No wallpapers match “\(query)”.")
+                    Text(query.isEmpty ? (shown == nil ? "No wallpapers left. Add a video with +, or restore the scenes in Settings."
+                         : "This playlist is empty. Show all wallpapers, then right-click one to add it.") : "No wallpapers match “\(query)”.")
                         .foregroundStyle(.secondary).padding(40)
                 }
             }
@@ -122,6 +124,17 @@ struct LibraryView: View {
             if let t = target, !screens.contains(where: { $0.uuid == t }) { target = nil }
         }
         .sheet(item: $editing) { EditDetailsView(item: $0) }
+        .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            presenting: removing) { item in
+            Button("Remove", role: .destructive) { store.remove(item) }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            if case .video = item.source {
+                Text("The app's copy moves to the Trash. The file you added it from isn't touched.")
+            } else {
+                Text("You can bring built-in scenes back in Settings.")
+            }
+        }
         .alert("DanielWallspace", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button("OK") {}
         } message: { Text(store.message ?? "") }
@@ -181,6 +194,10 @@ struct LibraryView: View {
                     .buttonStyle(.borderless)
                     .help("Edit title and description")
                     .accessibilityLabel("Edit title and description of \(item.name)")
+                Button { removing = item } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                    .help("Remove from the library")
+                    .accessibilityLabel("Remove \(item.name)")
             }
             if let details = item.details {
                 Text(details).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(details)
@@ -202,10 +219,8 @@ struct LibraryView: View {
                 Text("Light mode only").tag(Tone.light)
                 Text("Dark mode only").tag(Tone.dark)
             }
-            if case .video = item.source {
-                Divider()
-                Button("Move to Trash", role: .destructive) { store.remove(item) }
-            }
+            Divider()
+            Button("Remove…", role: .destructive) { removing = item }
         }
     }
 
@@ -276,6 +291,9 @@ struct SettingsView: View {
                 Picker("Frame", selection: Binding(get: { store.state.frame ?? .none }, set: { store.state.frame = $0 })) {
                     ForEach(FrameStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
+            }
+            if let count = store.state.hidden?.count, count > 0 {
+                Section { Button("Restore \(count) removed \(count == 1 ? "scene" : "scenes")") { store.restoreScenes() } }
             }
             Section("Playback") {
                 Toggle("Pause on battery", isOn: $store.state.pauseOnBattery)

@@ -36,6 +36,7 @@ struct SavedState: Codable {
     var playlists: [Playlist]?
     var activePlaylist: String?
     var frame: FrameStyle?
+    var hidden: [String]?   // removed built-in scenes
 }
 
 @MainActor
@@ -94,7 +95,7 @@ final class Store: ObservableObject {
 
     func item(for display: String) -> Item? {
         let id = state.assignments[display]
-        return state.items.first { $0.id == id } ?? state.items.first
+        return state.items.first { $0.id == id && !isHidden($0) } ?? state.items.first { !isHidden($0) }
     }
 
     func assign(_ item: Item, to display: String?) {
@@ -134,17 +135,32 @@ final class Store: ObservableObject {
         state.items[i] = item
     }
 
+    /// Videos go to the Trash. Built-in scenes are only hidden, so they can be restored.
     func remove(_ item: Item) {
-        guard case .video(let file) = item.source else { return }
         var next = state
-        next.items.removeAll { $0.id == item.id }
         next.assignments = next.assignments.filter { $0.value != item.id }
         next.playlists = next.playlists?.map { var p = $0; p.items.removeAll { $0 == item.id }; return p }
-        state = next
-        thumbnails[item.id] = nil
-        try? FileManager.default.trashItem(at: url(file), resultingItemURL: nil)
-        if let url = SharedLibrary.thumbnail(item.id) { try? FileManager.default.removeItem(at: url) }
+        next.recents?.removeAll { $0 == item.id }
+        history = history.map { $0.filter { $0.value != item.id } }
+        switch item.source {
+        case .scene:
+            next.hidden = (next.hidden ?? []).filter { $0 != item.id } + [item.id]
+            state = next
+        case .video(let file):
+            do { try FileManager.default.trashItem(at: url(file), resultingItemURL: nil) }
+            catch where FileManager.default.fileExists(atPath: url(file).path) {
+                message = "Couldn't remove \(item.name): \(error.localizedDescription)"
+                return
+            } catch {}   // the file was already gone
+            next.items.removeAll { $0.id == item.id }
+            state = next
+            thumbnails[item.id] = nil
+            if let url = SharedLibrary.thumbnail(item.id) { try? FileManager.default.removeItem(at: url) }
+        }
     }
+
+    func isHidden(_ item: Item) -> Bool { state.hidden?.contains(item.id) == true }
+    func restoreScenes() { state.hidden = nil }
 
     /// Applies new assignments, remembering the old ones for "previous" and the recents strip.
     private func show(_ next: SavedState) {
@@ -206,7 +222,7 @@ final class Store: ObservableObject {
     /// Display order: imported videos, newest first, then the built-in scenes. New imports are appended to `items`.
     var listed: [Item] {
         let isVideo: (Item) -> Bool = { if case .video = $0.source { return true } else { return false } }
-        return state.items.filter(isVideo).reversed() + state.items.filter { !isVideo($0) }
+        return state.items.filter(isVideo).reversed() + state.items.filter { !isVideo($0) && !isHidden($0) }
     }
 
     var recentItems: [Item] { (state.recents ?? []).compactMap { id in state.items.first { $0.id == id } } }

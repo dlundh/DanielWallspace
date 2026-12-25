@@ -37,16 +37,21 @@ final class DanielWallpaperExtension: WallpaperExtension, WallpaperExtensionSett
         let library = SharedLibrary.read()
         let scenes = Scenes.all.enumerated().compactMap { i, scene -> WallpaperSettingsItem? in
             let id = "scene-\(i)"
-            guard let thumb = Bundle.main.url(forResource: id, withExtension: "png") else { return nil }
-            return item(id, library.entries.first { $0.id == id }?.name ?? scene.name, thumb)
+            let entry = library.entries.first { $0.id == id }
+            guard entry != nil || library.entries.isEmpty,   // removed in the app
+                  let thumb = Bundle.main.url(forResource: id, withExtension: "png") else { return nil }
+            return item(id, entry?.name ?? scene.name, thumb)
         }
         let videos = library.entries.compactMap { entry -> WallpaperSettingsItem? in
             guard entry.file != nil, let thumb = SharedLibrary.thumbnail(entry.id) else { return nil }
             return item(entry.id, entry.name, thumb)
         }
         log.notice("settings ready, \(scenes.count) scenes, \(videos.count) videos, shared folder \(SharedLibrary.folder != nil)")
-        var groups = [WallpaperSettingsGroup(id: .init("com.dlundh.DanielWallspace.scenes"), localizedName: "DanielWallspace",
-                                             systemImageName: nil, items: scenes)]
+        var groups: [WallpaperSettingsGroup] = []
+        if !scenes.isEmpty {
+            groups.append(WallpaperSettingsGroup(id: .init("com.dlundh.DanielWallspace.scenes"), localizedName: "DanielWallspace",
+                                                 systemImageName: nil, items: scenes))
+        }
         if !videos.isEmpty {
             groups.append(WallpaperSettingsGroup(id: .init("com.dlundh.DanielWallspace.videos"), localizedName: "DanielWallspace Videos",
                                                  systemImageName: nil, items: videos))

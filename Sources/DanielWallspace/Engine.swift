@@ -119,7 +119,10 @@ final class Engine: ObservableObject {
         }
         for screen in screens {
             let id = screen.uuid
-            guard let item = store.item(for: id) else { continue }
+            guard let item = store.item(for: id) else {   // every wallpaper was removed
+                desks[id]?.view?.setPlaying(false); desks[id]?.window.orderOut(nil); desks[id] = nil
+                continue
+            }
             var desk = desks[id] ?? Desk(window: makeWindow(), key: "", view: nil)
             if desk.window.frame != screen.frame { desk.window.setFrame(screen.frame, display: true) }
             let key = "\(item.id)|\(s.fit)"

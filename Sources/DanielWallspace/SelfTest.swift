@@ -30,6 +30,15 @@ enum SelfTest {
         store.toggle(store.state.items[6], in: id)
         check("removed from playlist", store.state.playlists?.first?.items == ["scene-2"])
         store.deletePlaylist(id); check("deleted playlist stops playing", store.state.activePlaylist == nil && store.state.playlists?.isEmpty == true)
+        let playlist = store.addPlaylist("Test")!
+        let veil = store.state.items.first { $0.id == "scene-6" }!
+        store.toggle(veil, in: playlist); store.assign(veil, to: nil); store.remove(veil)
+        check("removed scene leaves list, playlists and display", !store.listed.contains { $0.id == veil.id }
+              && store.state.playlists?.first?.items.isEmpty == true && store.item(for: screen)?.id != veil.id)
+        for item in store.listed { store.remove(item) }
+        check("everything can be removed", store.listed.isEmpty && store.item(for: screen) == nil)
+        store.advance(); store.previous()
+        store.restoreScenes(); check("scenes restored", store.listed.count == Scenes.all.count)
         print(failed == 0 ? "all passed" : "\(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
