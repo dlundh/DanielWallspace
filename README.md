@@ -13,7 +13,7 @@ Live wallpapers for macOS 14 and later. No ads, accounts, purchases, tracking or
 - Playlists, and auto-change with shuffle and light/dark mode tags
 - Search by title, description or related meaning, entirely on your Mac
 - Optional frames around the wallpaper
-- Pauses when covered, asleep, on battery or in Low Power Mode
+- Pauses when covered, asleep, on battery, in Low Power Mode, or when the Mac runs hot or its processor stays busy
 - Optional matching still for the desktop picture and lock screen
 
 Build and install: `./build.sh --install`

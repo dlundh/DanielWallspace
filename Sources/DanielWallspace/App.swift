@@ -298,6 +298,8 @@ struct SettingsView: View {
             Section("Playback") {
                 Toggle("Pause on battery", isOn: $store.state.pauseOnBattery)
                 Toggle("Pause in Low Power Mode", isOn: $store.state.pauseInLowPower)
+                Toggle("Pause when the Mac is busy or hot", isOn: Binding(get: { store.state.pauseWhenBusy ?? true },
+                                                                          set: { store.state.pauseWhenBusy = $0 }))
                 Toggle("Fit whole video on screen", isOn: $store.state.fit)
             }
             Section {

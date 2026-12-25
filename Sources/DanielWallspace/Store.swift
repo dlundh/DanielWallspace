@@ -36,6 +36,7 @@ struct SavedState: Codable {
     var playlists: [Playlist]?
     var activePlaylist: String?
     var frame: FrameStyle?
+    var pauseWhenBusy: Bool?   // nil means on
     var hidden: [String]?   // removed built-in scenes
 }
 

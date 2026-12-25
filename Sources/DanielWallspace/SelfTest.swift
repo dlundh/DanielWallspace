@@ -39,6 +39,14 @@ enum SelfTest {
         check("everything can be removed", store.listed.isEmpty && store.item(for: screen) == nil)
         store.advance(); store.previous()
         store.restoreScenes(); check("scenes restored", store.listed.count == Scenes.all.count)
+        var rule = BusyRule()
+        for load in [0.9, 0.9, 0.9, 0.2, 0.9, 0.9, 0.9] { rule.add(load) }
+        check("short spikes don't count as busy", !rule.busy)
+        rule.add(0.9); check("sustained load is busy", rule.busy)
+        for _ in 0..<8 { rule.add(0.6) }
+        check("stays paused while load is moderate", rule.busy)
+        for _ in 0..<4 { rule.add(0.2) }
+        check("resumes once calm", !rule.busy)
         print(failed == 0 ? "all passed" : "\(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }

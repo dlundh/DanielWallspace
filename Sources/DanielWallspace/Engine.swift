@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import IOKit.ps
 import MetalKit
+import OSLog
 
 protocol Playable: NSView {
     func setPlaying(_ on: Bool)
@@ -69,6 +70,8 @@ final class Engine: ObservableObject {
     private struct Desk { let window: NSWindow; var key: String; var view: Playable? }
     private var desks: [String: Desk] = [:]
     private var asleep = false
+    private let load = LoadMonitor()
+    private let log = Logger(subsystem: "com.dlundh.DanielWallspace", category: "engine")
     private var timer: Timer?
     private var timerKey = ""
     private var appearance: NSKeyValueObservation?
@@ -76,10 +79,11 @@ final class Engine: ObservableObject {
     private let store = Store.shared
 
     func start() {
+        load.onChange = { [weak self] in self?.refresh() }
         store.onChange = { [weak self] in DispatchQueue.main.async { self?.refresh() } }
         let nc = NotificationCenter.default, ws = NSWorkspace.shared.notificationCenter
         for name in [NSApplication.didChangeScreenParametersNotification, NSWindow.didChangeOcclusionStateNotification,
-                     Notification.Name.NSProcessInfoPowerStateDidChange] {
+                     Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
             nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.refresh() }
             }
@@ -143,18 +147,22 @@ final class Engine: ObservableObject {
             if s.matchStill { applyStill(item, screen) }
         }
 
+        let watchLoad = s.enabled && s.pauseWhenBusy ?? true && s.paused != true && !asleep
+        load.run(watchLoad)
         var reason: String?
         if !s.enabled { reason = "Off" }
         else if s.paused == true { reason = "Paused" }
         else if asleep { reason = "Paused: display asleep" }
         else if s.pauseInLowPower && ProcessInfo.processInfo.isLowPowerModeEnabled { reason = "Paused: Low Power Mode" }
         else if s.pauseOnBattery && onBattery { reason = "Paused: on battery" }
+        else if watchLoad && load.isHot { reason = "Paused: Mac is running hot" }
+        else if watchLoad && load.rule.busy { reason = "Paused: Mac is busy" }
         for desk in desks.values {
             desk.view?.tune(speed: s.speed ?? 1, energySaver: s.energySaver ?? false)
             desk.view?.setPlaying(reason == nil && desk.window.occlusionState.contains(.visible))
         }
         let next = reason ?? "Playing"
-        if status != next { status = next }
+        if status != next { status = next; log.notice("\(next, privacy: .public)") }
 
         let tk = "\(s.enabled && s.rotate)|\(s.rotateMinutes)"
         if tk != timerKey {
