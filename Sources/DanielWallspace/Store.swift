@@ -71,7 +71,7 @@ final class Store: ObservableObject {
 
     /// Keeps the lock screen extension's copy of the library up to date.
     private func share() {
-        let next = SharedLibrary(entries: state.items.map {
+        let next = SharedLibrary(entries: listed.map {
             if case .video(let file) = $0.source { return .init(id: $0.id, name: $0.name, file: file) }
             return .init(id: $0.id, name: $0.name, file: nil)
         }, fit: state.fit)
@@ -160,6 +160,12 @@ final class Store: ObservableObject {
         state.assignments = last
     }
 
+    /// Display order: imported videos, newest first, then the built-in scenes. New imports are appended to `items`.
+    var listed: [Item] {
+        let isVideo: (Item) -> Bool = { if case .video = $0.source { return true } else { return false } }
+        return state.items.filter(isVideo).reversed() + state.items.filter { !isVideo($0) }
+    }
+
     var recentItems: [Item] { (state.recents ?? []).compactMap { id in state.items.first { $0.id == id } } }
 
     var libraryBytes: Int64 {
@@ -170,7 +176,7 @@ final class Store: ObservableObject {
     /// Next wallpaper for a display, honouring light/dark tags.
     func advance(_ display: String? = nil) {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let pool = state.items.filter { $0.inRotation && ($0.tone == .any || $0.tone == (dark ? .dark : .light)) }
+        let pool = listed.filter { $0.inRotation && ($0.tone == .any || $0.tone == (dark ? .dark : .light)) }
         guard !pool.isEmpty else { return }
         var next = state
         for d in display.map({ [$0] }) ?? NSScreen.screens.map(\.uuid) {

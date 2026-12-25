@@ -92,7 +92,7 @@ struct LibraryView: View {
             .background(.quaternary.opacity(0.5))
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 18, alignment: .top)], spacing: 20) {
-                    ForEach(store.state.items) { tile($0) }
+                    ForEach(store.listed) { tile($0) }
                 }
                 .padding(20)
             }
