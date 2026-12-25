@@ -26,15 +26,29 @@ xcrun actool .build/Icon.xcassets --compile "$APP/Contents/Resources" --platform
   --app-icon AppIcon --output-partial-info-plist .build/icon-partial.plist >/dev/null || echo "warning: no asset catalog icon, using the icns only"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development|Developer ID Application/ {print $2; exit}')"
+# The app and its extension share a folder through an app group, which must start with the signing team's ID.
+cp Extension/Extension.entitlements .build/extension.entitlements
+printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict/></plist>' > .build/app.entitlements
+GROUP=""
+if [ -n "$IDENTITY" ]; then
+  TEAM="$(security find-certificate -c "$IDENTITY" -p | openssl x509 -noout -subject | sed -E 's/.*OU ?= ?([A-Z0-9]{10}).*/\1/')"
+  GROUP="$TEAM.com.dlundh.DanielWallspace"
+  for e in app extension; do
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.application-groups array" \
+      -c "Add :com.apple.security.application-groups:0 string $GROUP" ".build/$e.entitlements"
+  done
+fi
+/usr/libexec/PlistBuddy -c "Add :DWAppGroup string $GROUP" "$APP/Contents/Info.plist"
 # The lock screen extension needs macOS 26 or later; without it the app still works.
 APPEX="$APP/Contents/Extensions/DanielWallspaceExtension.appex"
 if ./build-extension.sh "$APPEX" "$APP/Contents/MacOS/DanielWallspace"; then
-  codesign --force --options runtime --entitlements Extension/Extension.entitlements --sign "${IDENTITY:--}" "$APPEX"
+  /usr/libexec/PlistBuddy -c "Add :DWAppGroup string $GROUP" "$APPEX/Contents/Info.plist"
+  codesign --force --options runtime --entitlements .build/extension.entitlements --sign "${IDENTITY:--}" "$APPEX"
 else
   rm -rf "$APP/Contents/Extensions"
   echo "warning: built without the lock screen extension"
 fi
-codesign --force --options runtime --sign "${IDENTITY:--}" "$APP"
+codesign --force --options runtime --entitlements .build/app.entitlements --sign "${IDENTITY:--}" "$APP"
 echo "Built $APP"
 if [ "${1:-}" = "--install" ]; then
   pkill -x DanielWallspace 2>/dev/null || true

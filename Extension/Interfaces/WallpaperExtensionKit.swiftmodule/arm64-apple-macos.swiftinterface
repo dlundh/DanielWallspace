@@ -37,6 +37,25 @@ extension WallpaperExtensionKit.WallpaperExtension {
 public protocol WallpaperExtensionSettingsProvider {
   func settingsViewModel(for contentType: WallpaperTypes.WallpaperSettingsViewModel.ContentType) async throws -> WallpaperTypes.WallpaperSettingsViewModel
 }
+public struct Video {
+  public enum VideoGravity {
+    case resize
+    case resizeAspectFill
+    case resizeAspectFit
+  }
+  public init(url: Foundation.URL, videoGravity: WallpaperExtensionKit.Video.VideoGravity)
+}
+public struct VideoWallpaperConfiguration {
+  public init(videos: [WallpaperExtensionKit.Video])
+}
+public class VideoWallpaper : WallpaperExtensionKit.Wallpaper {
+  public init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: any WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws
+  public var layer: QuartzCore.CALayer { get }
+  public func update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async
+  public func snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+  public func invalidate()
+  deinit
+}
 public class MetalWallpaper : WallpaperExtensionKit.Wallpaper {
   public struct WallpaperUpdateState {
     public var movementSpeed: Swift.Double { get set }

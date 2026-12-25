@@ -266,7 +266,7 @@ struct SettingsView: View {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension")!)
                     }
                 } footer: {
-                    Text("Pick a scene under DanielWallspace in System Settings. Your own videos aren't available there yet.")
+                    Text("Pick a scene or one of your videos under DanielWallspace in System Settings.")
                 }
             }
             Section {

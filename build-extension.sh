@@ -14,7 +14,7 @@ mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
 xcrun swiftc -O -swift-version 5 -parse-as-library -application-extension -target arm64-apple-macos26.0 \
   -module-name DanielWallspaceExtension -I Extension/Interfaces -F "$STUBS" \
   -framework WallpaperTypes -framework WallpaperExtensionKit -Xlinker -e -Xlinker _NSExtensionMain \
-  Extension/WallpaperExtension.swift Sources/DanielWallspace/Scenes.swift \
+  Extension/WallpaperExtension.swift Sources/DanielWallspace/Scenes.swift Sources/DanielWallspace/SharedLibrary.swift \
   -o "$APPEX/Contents/MacOS/DanielWallspaceExtension"
 cp Extension/Info.plist "$APPEX/Contents/"
 "$2" --render-scenes "$APPEX/Contents/Resources" >/dev/null

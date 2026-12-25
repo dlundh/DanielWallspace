@@ -39,7 +39,7 @@ struct SavedState: Codable {
 final class Store: ObservableObject {
     static let shared = Store()
 
-    @Published var state: SavedState { didSet { save(); onChange?() } }
+    @Published var state: SavedState { didSet { save(); share(); onChange?() } }
     @Published var thumbnails: [String: NSImage] = [:]
     @Published var message: String?
     var onChange: (() -> Void)?
@@ -63,6 +63,24 @@ final class Store: ObservableObject {
         }
         state = loaded
         for item in state.items { loadThumbnail(item) }
+        share()
+    }
+
+    private var shared: SharedLibrary?
+    private let shareQueue = DispatchQueue(label: "share")
+
+    /// Keeps the lock screen extension's copy of the library up to date.
+    private func share() {
+        let next = SharedLibrary(entries: state.items.map {
+            if case .video(let file) = $0.source { return .init(id: $0.id, name: $0.name, file: file) }
+            return .init(id: $0.id, name: $0.name, file: nil)
+        }, fit: state.fit)
+        guard next != shared else { return }
+        shared = next
+        let library = library
+        shareQueue.async {
+            do { try next.publish(from: library) } catch { NSLog("DanielWallspace couldn't share the library: \(error)") }
+        }
     }
 
     private func save() {
@@ -121,6 +139,7 @@ final class Store: ObservableObject {
         state = next
         thumbnails[item.id] = nil
         try? FileManager.default.trashItem(at: url(file), resultingItemURL: nil)
+        if let url = SharedLibrary.thumbnail(item.id) { try? FileManager.default.removeItem(at: url) }
     }
 
     /// Applies new assignments, remembering the old ones for "previous" and the recents strip.
@@ -172,6 +191,10 @@ final class Store: ObservableObject {
         Task {
             if let cg = await still(item, size: CGSize(width: 480, height: 300)) {
                 thumbnails[item.id] = NSImage(cgImage: cg, size: .zero)
+                if case .video = item.source, let url = SharedLibrary.thumbnail(item.id) {
+                    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: url)
+                }
             }
         }
     }

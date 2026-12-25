@@ -18,8 +18,8 @@ Build and install: `./build.sh --install`
 
 ## Live lock screen (macOS 26 and later, experimental)
 
-The app includes a wallpaper extension, so macOS can draw the six scenes itself: System Settings > Wallpaper > DanielWallspace.
-Imported videos are not offered there yet.
+The app includes a wallpaper extension, so macOS can draw the scenes and your own videos itself: System Settings > Wallpaper > DanielWallspace.
+The app shares its library with the extension through an app group, so this needs a signed build.
 
 This uses Apple's private WallpaperExtensionKit through the hand-written declarations in `Extension/Interfaces`.
 Apple can change or block it in any update, and it is not suitable for the App Store. The extension point also declares a

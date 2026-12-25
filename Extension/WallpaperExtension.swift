@@ -13,6 +13,14 @@ final class DanielWallpaperExtension: WallpaperExtension, WallpaperExtensionSett
     required init() { log.notice("extension started") }
 
     nonisolated func makeWallpaper(request: WallpaperCreationRequest, host: any WallpaperHostProxy) async throws -> any Wallpaper {
+        let id = String(decoding: request.descriptor.configuration, as: UTF8.self)
+        let library = SharedLibrary.read()
+        if let file = library.entries.first(where: { $0.id == id })?.file, let url = SharedLibrary.videos?.appendingPathComponent(file),
+           FileManager.default.isReadableFile(atPath: url.path) {
+            log.notice("making video, preview \(request.isPreview)")
+            let video = Video(url: url, videoGravity: library.fit ? .resizeAspectFit : .resizeAspectFill)
+            return try await VideoWallpaper(request: request, host: host, configuration: .init(videos: [video]), shouldLoop: true)
+        }
         let scene = SceneWallpaperRenderer.scene(from: request.descriptor.configuration)
         let fps = Float(Scenes.all[scene].fps)
         log.notice("making scene \(scene), preview \(request.isPreview)")
@@ -22,15 +30,29 @@ final class DanielWallpaperExtension: WallpaperExtension, WallpaperExtensionSett
 
     nonisolated func settingsViewModel(for contentType: WallpaperSettingsViewModel.ContentType) async throws -> WallpaperSettingsViewModel {
         log.notice("settings requested")
-        let items = Scenes.all.enumerated().compactMap { i, scene -> WallpaperSettingsItem? in
-            guard let thumb = Bundle.main.url(forResource: "scene-\(i)", withExtension: "png") else { return nil }
-            return WallpaperSettingsItem(id: .init("scene-\(i)"), localizedName: scene.name, thumbnail: .image(url: thumb),
-                                         configurationData: Data("scene-\(i)".utf8), isDownloaded: true, options: { [] })
+        let library = SharedLibrary.read()
+        let scenes = Scenes.all.enumerated().compactMap { i, scene -> WallpaperSettingsItem? in
+            let id = "scene-\(i)"
+            guard let thumb = Bundle.main.url(forResource: id, withExtension: "png") else { return nil }
+            return item(id, library.entries.first { $0.id == id }?.name ?? scene.name, thumb)
         }
-        let group = WallpaperSettingsGroup(id: .init("com.dlundh.DanielWallspace.scenes"), localizedName: "DanielWallspace",
-                                           systemImageName: nil, items: items)
-        log.notice("settings ready, \(items.count) items")
-        return WallpaperSettingsViewModel(groups: [group], refreshPolicy: .default)
+        let videos = library.entries.compactMap { entry -> WallpaperSettingsItem? in
+            guard entry.file != nil, let thumb = SharedLibrary.thumbnail(entry.id) else { return nil }
+            return item(entry.id, entry.name, thumb)
+        }
+        log.notice("settings ready, \(scenes.count) scenes, \(videos.count) videos, shared folder \(SharedLibrary.folder != nil)")
+        var groups = [WallpaperSettingsGroup(id: .init("com.dlundh.DanielWallspace.scenes"), localizedName: "DanielWallspace",
+                                             systemImageName: nil, items: scenes)]
+        if !videos.isEmpty {
+            groups.append(WallpaperSettingsGroup(id: .init("com.dlundh.DanielWallspace.videos"), localizedName: "DanielWallspace Videos",
+                                                 systemImageName: nil, items: videos))
+        }
+        return WallpaperSettingsViewModel(groups: groups, refreshPolicy: .default)
+    }
+
+    private nonisolated func item(_ id: String, _ name: String, _ thumbnail: URL) -> WallpaperSettingsItem {
+        WallpaperSettingsItem(id: .init(id), localizedName: name, thumbnail: .image(url: thumbnail),
+                              configurationData: Data(id.utf8), isDownloaded: true, options: { [] })
     }
 }
 
