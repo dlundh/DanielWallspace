@@ -51,7 +51,8 @@ final class DanielWallpaperExtension: WallpaperExtension, WallpaperExtensionSett
             groups.append(WallpaperSettingsGroup(id: .init("com.dlundh.DanielWallspace.videos"), localizedName: "DanielWallspace Videos",
                                                  systemImageName: nil, items: videos))
         }
-        return WallpaperSettingsViewModel(groups: groups, refreshPolicy: .default)
+        // With .default, macOS saves this list to disk and keeps using it, even across versions of the app.
+        return WallpaperSettingsViewModel(groups: groups, refreshPolicy: .discretionary)
     }
 
     private nonisolated func item(_ id: String, _ name: String, _ thumbnail: URL) -> WallpaperSettingsItem {
