@@ -35,6 +35,7 @@ extension WallpaperExtensionKit.WallpaperExtension {
   public var configuration: some ExtensionFoundation.AppExtensionConfiguration { get }
 }
 public protocol WallpaperExtensionSettingsProvider {
+  var settingsViewModelUpdates: (any _Concurrency.AsyncSequence<Swift.Set<WallpaperTypes.WallpaperSettingsViewModel.ContentType>, Swift.Never>)? { get }
   func settingsViewModel(for contentType: WallpaperTypes.WallpaperSettingsViewModel.ContentType) async throws -> WallpaperTypes.WallpaperSettingsViewModel
 }
 public struct Video {

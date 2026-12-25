@@ -28,6 +28,10 @@ final class DanielWallpaperExtension: WallpaperExtension, WallpaperExtensionSett
                                         preferredFrameRateRange: CAFrameRateRange(minimum: fps / 2, maximum: fps, preferred: fps))
     }
 
+    nonisolated var settingsViewModelUpdates: (any AsyncSequence<Set<WallpaperSettingsViewModel.ContentType>, Never>)? {
+        LibraryWatcher.shared.updates()
+    }
+
     nonisolated func settingsViewModel(for contentType: WallpaperSettingsViewModel.ContentType) async throws -> WallpaperSettingsViewModel {
         log.notice("settings requested")
         let library = SharedLibrary.read()
