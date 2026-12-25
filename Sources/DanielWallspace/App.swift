@@ -19,6 +19,7 @@ enum Main {
             }
             return
         }
+        if a.count == 2, a[1] == "--self-test" { SelfTest.run(); return }
         WallspaceApp.main()
     }
 }
@@ -76,6 +77,8 @@ struct LibraryView: View {
     @State private var importing = false
     @State private var busy = false
     @State private var editing: Item?
+    @State private var query = ""
+    @State private var shown: String?          // playlist id, nil = everything
 
     var body: some View {
         VStack(spacing: 0) {
@@ -90,11 +93,17 @@ struct LibraryView: View {
             }
             .padding(20)
             .background(.quaternary.opacity(0.5))
+            PlaylistBar(shown: $shown)
+            Divider()
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 18, alignment: .top)], spacing: 20) {
-                    ForEach(store.listed) { tile($0) }
+                    ForEach(visible) { tile($0) }
                 }
                 .padding(20)
+                if visible.isEmpty {
+                    Text(query.isEmpty ? "This playlist is empty. Show all wallpapers, then right-click one to add it." : "No wallpapers match “\(query)”.")
+                        .foregroundStyle(.secondary).padding(40)
+                }
             }
         }
         .frame(minWidth: 620, minHeight: 460)
@@ -103,6 +112,7 @@ struct LibraryView: View {
             Button("Next wallpaper", systemImage: "forward.end") { store.advance(target) }
             Button("Add videos", systemImage: "plus") { importing = true }
         }
+        .searchable(text: $query, prompt: "Search titles, descriptions or moods")
         .fileImporter(isPresented: $importing, allowedContentTypes: [.movie], allowsMultipleSelection: true) {
             if case .success(let urls) = $0 { add(urls) }
         }
@@ -115,6 +125,12 @@ struct LibraryView: View {
         .alert("DanielWallspace", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button("OK") {}
         } message: { Text(store.message ?? "") }
+    }
+
+    private var visible: [Item] {
+        let list = (store.state.playlists ?? []).first { $0.id == shown }
+        let items = list.map { p in p.items.compactMap { id in store.state.items.first { $0.id == id } } } ?? store.listed
+        return Search.run(query, in: items)
     }
 
     private func add(_ urls: [URL]) {
@@ -173,6 +189,13 @@ struct LibraryView: View {
         .contextMenu {
             Button("Edit title and description…") { editing = item }
             Divider()
+            if let lists = store.state.playlists, !lists.isEmpty {
+                Menu("Playlists") {
+                    ForEach(lists) { list in
+                        Toggle(list.name, isOn: Binding(get: { list.items.contains(item.id) }, set: { _ in store.toggle(item, in: list.id) }))
+                    }
+                }
+            }
             Toggle("Include in auto-change", isOn: field(item, \.inRotation))
             Picker("Use in", selection: field(item, \.tone)) {
                 Text("Light and dark mode").tag(Tone.any)
@@ -248,6 +271,11 @@ struct SettingsView: View {
                     }
                 }.disabled(!store.state.rotate)
                 Toggle("Shuffle", isOn: $store.state.shuffle)
+            }
+            Section("Look") {
+                Picker("Frame", selection: Binding(get: { store.state.frame ?? .none }, set: { store.state.frame = $0 })) {
+                    ForEach(FrameStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
             }
             Section("Playback") {
                 Toggle("Pause on battery", isOn: $store.state.pauseOnBattery)

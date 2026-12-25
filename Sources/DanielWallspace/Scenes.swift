@@ -5,9 +5,13 @@ enum Tone: String, Codable, CaseIterable { case any, light, dark }
 /// Original procedural wallpapers, drawn on the GPU.
 enum Scenes {
     /// `fps` follows how fast each scene moves; every frame costs a fixed amount of CPU.
-    static let all: [(name: String, tone: Tone, fps: Int)] = [
-        ("Slow Drift", .any, 12), ("Tidepool", .light, 20), ("Embers", .dark, 20),
-        ("Contour Lines", .light, 12), ("Far Rain", .dark, 24), ("Ridge at Dusk", .dark, 10),
+    /// `keywords` only help search. Append new scenes at the end: saved libraries refer to them by position.
+    static let all: [(name: String, tone: Tone, fps: Int, keywords: String)] = [
+        ("Slow Drift", .any, 12, "abstract clouds smoke warm calm"), ("Tidepool", .light, 20, "water ocean sea blue teal"),
+        ("Embers", .dark, 20, "fire sparks night orange"), ("Contour Lines", .light, 12, "map topographic minimal green"),
+        ("Far Rain", .dark, 24, "storm weather gray"), ("Ridge at Dusk", .dark, 10, "mountains sunset evening purple stars"),
+        ("Northern Veil", .dark, 15, "aurora sky night green stars"), ("Paper Dunes", .light, 10, "desert sand waves beige warm"),
+        ("Lantern Drift", .dark, 15, "lights festival glow gold night bokeh"), ("Ink Bloom", .light, 12, "ink paper abstract blue minimal"),
     ]
 
     static let shader = """
@@ -91,6 +95,59 @@ enum Scenes {
         }
         return c;
     }
+    static float3 veil(float2 p, float t) {
+        float up = 0.5 - p.y;
+        float3 c = mix(float3(0.05,0.10,0.16), float3(0.01,0.02,0.07), up);
+        float2 sp = p * 60.0; float h = hash(floor(sp));
+        c += step(0.985,h) * smoothstep(0.10,0.0,length(fract(sp)-0.5)) * (0.5+0.3*sin(t*0.8+h*80.0));
+        for (int l = 0; l < 3; l++) {
+            float x = p.x * (1.1 + l * 0.35) + l * 3.7;
+            float base = 0.30 + 0.13 * l + 0.20 * (fbm(float2(x + t * 0.03, l * 5.0 + t * 0.02)) - 0.5);
+            float rays = 0.45 + 0.55 * noise(float2(x * 16.0 + t * 0.12, l * 9.0 + t * 0.05));
+            float d = up - base;
+            float g = smoothstep(-0.015, 0.03, d) * exp(-max(d, 0.0) * (5.5 - l)) * rays;
+            c += g * mix(float3(0.15,0.85,0.52), float3(0.48,0.28,0.82), saturate(d * 2.6 + l * 0.12)) * (0.62 - 0.13 * l);
+        }
+        return c;
+    }
+    static float3 dunes(float2 p, float t) {
+        float3 c = mix(float3(0.80,0.87,0.88), float3(0.98,0.92,0.82), smoothstep(-0.5,0.0,p.y));
+        for (int l = 0; l < 6; l++) {
+            float y = -0.16 + l * 0.115 + 0.075 * sin(p.x * (1.5 + l * 0.32) + l * 2.1 + t * 0.035 * (1.0 + l * 0.2))
+                      + 0.03 * sin(p.x * (3.3 + l) - t * 0.03 + l);
+            float d = p.y - y;
+            float3 s = mix(float3(0.95,0.85,0.71), float3(0.77,0.54,0.38), l / 5.0);
+            s *= 0.90 + 0.15 * exp(-max(d, 0.0) * 16.0);
+            c = mix(c, c * 0.88, smoothstep(-0.035, 0.0, d) * (1.0 - step(0.0, d)));
+            c = mix(c, s, smoothstep(0.0, 0.003, d));
+        }
+        return c;
+    }
+    static float3 lanterns(float2 p, float t) {
+        float3 c = mix(float3(0.04,0.05,0.13), float3(0.16,0.09,0.17), smoothstep(-0.5,0.5,p.y));
+        for (int l = 0; l < 4; l++) {
+            float s = 7.0 - l * 1.5;
+            float2 q = p * s + float2(l * 3.3 + 0.35 * sin(t * 0.12 + l), t * (0.05 + 0.03 * l));
+            float2 id = floor(q); float h = hash(id + l * 17.0);
+            float2 o = 0.35 + 0.3 * float2(h, fract(h * 53.0));
+            float r = 0.10 + 0.12 * fract(h * 91.0);
+            float d = length(fract(q) - o);
+            float on = step(0.55, h) * (0.75 + 0.25 * sin(t * 0.5 + h * 50.0));
+            float blur = 0.02 + 0.03 * l;
+            float3 g = mix(float3(1.0,0.72,0.34), float3(0.98,0.44,0.30), fract(h * 29.0));
+            c += on * g * (0.34 * smoothstep(r + blur, r - blur, d) + 0.16 * smoothstep(0.34, 0.0, d));
+        }
+        return c;
+    }
+    static float3 ink(float2 p, float t) {
+        float2 q = p * 1.7;
+        float2 w = float2(fbm(q + t * 0.02), fbm(q + 5.2 - t * 0.017));
+        float f = fbm(q + 2.4 * w + float2(t * 0.012, 0));
+        float d = smoothstep(0.46, 0.74, f);
+        float edge = smoothstep(0.05, 0.0, abs(f - 0.50)) * 0.20;
+        float3 paper = float3(0.955,0.945,0.92) - 0.02 * noise(p * 240.0);
+        return mix(paper, mix(float3(0.32,0.47,0.62), float3(0.08,0.14,0.27), d), saturate(d * 0.92 + edge));
+    }
     fragment float4 fmain(V in [[stage_in]], constant U &u [[buffer(0)]]) {
         float2 p = (in.pos.xy - 0.5 * u.res) / u.res.y;
         float3 c;
@@ -100,7 +157,11 @@ enum Scenes {
             case 2: c = embers(p, u.time); break;
             case 3: c = contour(p, u.time); break;
             case 4: c = rain(p, u.time); break;
-            default: c = ridge(p, u.time); break;
+            case 5: c = ridge(p, u.time); break;
+            case 6: c = veil(p, u.time); break;
+            case 7: c = dunes(p, u.time); break;
+            case 8: c = lanterns(p, u.time); break;
+            default: c = ink(p, u.time); break;
         }
         c += (hash(in.pos.xy) - 0.5) / 255.0;
         return float4(saturate(c), 1);

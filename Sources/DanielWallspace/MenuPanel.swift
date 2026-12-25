@@ -49,6 +49,12 @@ struct MenuPanel: View {
             Divider()
             VStack(spacing: 8) {
                 row("Change automatically", $store.state.rotate)
+                if let lists = store.state.playlists, !lists.isEmpty {
+                    Picker("Play from", selection: Binding(get: { store.state.activePlaylist }, set: { store.state.activePlaylist = $0 })) {
+                        Text("All wallpapers").tag(String?.none)
+                        ForEach(lists) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                }
                 row("Energy saver", Binding(get: { store.state.energySaver ?? false }, set: { store.state.energySaver = $0 }))
                     .help("Draws animated scenes at half the frame rate. Videos are not affected.")
                 row("Open at login", Binding(get: { login }, set: setLogin))

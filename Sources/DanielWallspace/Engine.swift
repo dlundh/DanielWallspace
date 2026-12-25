@@ -130,10 +130,11 @@ final class Engine: ObservableObject {
                 case .scene(let i): view = SceneView(scene: i)
                 case .video(let f): view = VideoView(url: store.url(f), fit: s.fit)
                 }
-                desk.window.contentView = view
+                desk.window.contentView = StageView(view)
                 desk.view = view
                 desk.key = key
             }
+            (desk.window.contentView as? StageView)?.style = s.frame ?? .none
             desks[id] = desk
             if !desk.window.isVisible { desk.window.orderFront(nil) }
             if s.matchStill { applyStill(item, screen) }

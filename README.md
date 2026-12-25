@@ -2,15 +2,17 @@
 
 Live wallpapers for macOS 14 and later. No ads, accounts, purchases, tracking or network access.
 
-![The DanielWallspace library window with six animated scenes](docs/screenshot.png)
+![The DanielWallspace library window with its built-in animated scenes](docs/screenshot.png)
 
-- Six original animated scenes drawn with Metal
+- Ten original animated scenes drawn with Metal
 - Your own videos as wallpapers (add or drag in; muted and looped)
 - Your own title and description for any wallpaper
 - A different wallpaper on each display
 - Menu bar panel with previous/pause/next, speed, recent wallpapers and live CPU and memory use
 - In the Dock while its window is open, menu bar only when you close it
-- Auto-change with shuffle and light/dark mode tags
+- Playlists, and auto-change with shuffle and light/dark mode tags
+- Search by title, description or related meaning, entirely on your Mac
+- Optional frames around the wallpaper
 - Pauses when covered, asleep, on battery or in Low Power Mode
 - Optional matching still for the desktop picture and lock screen
 

@@ -33,6 +33,9 @@ struct SavedState: Codable {
     var speed: Double?
     var energySaver: Bool?
     var recents: [String]?
+    var playlists: [Playlist]?
+    var activePlaylist: String?
+    var frame: FrameStyle?
 }
 
 @MainActor
@@ -136,6 +139,7 @@ final class Store: ObservableObject {
         var next = state
         next.items.removeAll { $0.id == item.id }
         next.assignments = next.assignments.filter { $0.value != item.id }
+        next.playlists = next.playlists?.map { var p = $0; p.items.removeAll { $0 == item.id }; return p }
         state = next
         thumbnails[item.id] = nil
         try? FileManager.default.trashItem(at: url(file), resultingItemURL: nil)
@@ -160,6 +164,45 @@ final class Store: ObservableObject {
         state.assignments = last
     }
 
+    // MARK: Playlists
+
+    func addPlaylist(_ name: String) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let list = Playlist(name: name)
+        state.playlists = (state.playlists ?? []) + [list]
+        return list.id
+    }
+
+    func renamePlaylist(_ id: String, _ name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let i = state.playlists?.firstIndex(where: { $0.id == id }) else { return }
+        state.playlists?[i].name = name
+    }
+
+    func deletePlaylist(_ id: String) {
+        var next = state
+        next.playlists?.removeAll { $0.id == id }
+        if next.activePlaylist == id { next.activePlaylist = nil }
+        state = next
+    }
+
+    func toggle(_ item: Item, in playlist: String) {
+        guard let i = state.playlists?.firstIndex(where: { $0.id == playlist }) else { return }
+        var list = state.playlists![i]
+        if let j = list.items.firstIndex(of: item.id) { list.items.remove(at: j) } else { list.items.append(item.id) }
+        state.playlists![i] = list
+    }
+
+    /// Plays a playlist with auto-change, or stops and goes back to every included wallpaper when nil.
+    func play(_ id: String?) {
+        var next = state
+        next.activePlaylist = id
+        next.rotate = id != nil
+        state = next
+        if id != nil { advance() }
+    }
+
     /// Display order: imported videos, newest first, then the built-in scenes. New imports are appended to `items`.
     var listed: [Item] {
         let isVideo: (Item) -> Bool = { if case .video = $0.source { return true } else { return false } }
@@ -176,7 +219,10 @@ final class Store: ObservableObject {
     /// Next wallpaper for a display, honouring light/dark tags.
     func advance(_ display: String? = nil) {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let pool = listed.filter { $0.inRotation && ($0.tone == .any || $0.tone == (dark ? .dark : .light)) }
+        let playlist = (state.playlists ?? []).first { $0.id == state.activePlaylist }
+        let candidates = playlist.map { p in p.items.compactMap { id in state.items.first { $0.id == id } } }
+            ?? listed.filter(\.inRotation)
+        let pool = candidates.filter { ($0.tone == .any || $0.tone == (dark ? .dark : .light)) }
         guard !pool.isEmpty else { return }
         var next = state
         for d in display.map({ [$0] }) ?? NSScreen.screens.map(\.uuid) {
